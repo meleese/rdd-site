@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject, ChangeDetectorRef } from '@angular/core';
+import { CitationService } from '../services/citation.service';
 
 @Component({
   selector: 'app-citation-popout',
@@ -64,7 +65,9 @@ import { Component } from '@angular/core';
 
           <div class="citation-heading">For Citation</div>
 
-        <p>{{ citation }}</p>
+        <p>
+          {{ citationParts[0] }}<em>{{ citationTitle }}</em>{{ citationParts[1] }}
+        </p>
 
         <div class="citation-actions">
         <button
@@ -248,15 +251,23 @@ styles: [`
     .citation-panel::before {
       display: none;
     }
+    .citation-panel em {
+      font-style: italic;
+      font-weight: inherit;
+    }
   }
 `]
 })
 export class CitationPopoutComponent {
+  private readonly citationService = inject(CitationService);
+
   isOpen = false;
   copied = false;
 
-  readonly citation =
-    'Refugee Discourse Database. https://refugeediscoursedatabase.org';
+  readonly citation = this.citationService.citation;
+  readonly citationTitle = 'Refugee Discourse Database';
+  readonly citationParts = this.citation.split(this.citationTitle);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   toggle(): void {
     this.isOpen = !this.isOpen;
@@ -269,7 +280,22 @@ export class CitationPopoutComponent {
 
   async copyCitation(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.citation);
+      const formattedCitation =
+        `${this.citationParts[0]}<i>${this.citationTitle}</i>${this.citationParts[1]}`;
+
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/plain': new Blob(
+            [this.citation],
+            { type: 'text/plain' }
+          ),
+          'text/html': new Blob(
+            [formattedCitation],
+            { type: 'text/html' }
+          )
+        })
+      ]);
+
       this.showCopiedState();
     } catch {
       this.copyWithFallback();
@@ -285,17 +311,23 @@ export class CitationPopoutComponent {
 
     document.body.appendChild(textarea);
     textarea.select();
-    document.execCommand('copy');
+
+    const success = document.execCommand('copy');
+
     document.body.removeChild(textarea);
 
-    this.showCopiedState();
+    if (success) {
+      this.showCopiedState();
+    }
   }
 
   private showCopiedState(): void {
     this.copied = true;
+    this.cdr.markForCheck();
 
     window.setTimeout(() => {
       this.copied = false;
+      this.cdr.markForCheck();
     }, 2000);
   }
 }
